@@ -1,4 +1,6 @@
 using PetitionsWeb.Components;
+using Microsoft.EntityFrameworkCore;
+using PetitionsWeb.Data;
 
 namespace PetitionsWeb
 {
@@ -7,6 +9,12 @@ namespace PetitionsWeb
         public static void Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
+
+            var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+            ?? throw new InvalidOperationException("Рядок підключення 'DefaultConnection' не знайдено.");
+
+            builder.Services.AddDbContextFactory<ApplicationDbContext>(options =>
+                options.UseMySQL(connectionString));
 
             // Add services to the container.
             builder.Services.AddRazorComponents()
