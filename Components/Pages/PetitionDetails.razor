@@ -1,0 +1,147 @@
+﻿@page "/petitions/{Id:int}"
+@inject PetitionService PetitionService
+@inject VoteService VoteService
+@inject AuthService Auth
+
+<PageTitle>Перегляд петиції</PageTitle>
+
+<div class="mb-3">
+    <a href="/petitions" class="btn btn-outline-secondary btn-sm">← Назад до каталогу</a>
+</div>
+
+@if (_loading)
+{
+    <p class="text-muted">Завантаження...</p>
+}
+else if (_petition == null)
+{
+    <div class="alert alert-warning">Петицію не знайдено.</div>
+}
+else
+{
+    var required = _petition.Setting?.RequiredVotes ?? 1000;
+    var percent = required > 0 ? Math.Min(100, Math.Round((double)_petition.VotesCount / required * 100, 2)) : 0;
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light d-flex justify-content-between align-items-center">
+            <span class="fw-bold">Петиція №@_petition.Id</span>
+            <span class="badge bg-primary fs-6">@_petition.Status?.Name</span>
+        </div>
+        <div class="card-body">
+            <h3 class="mb-3">@_petition.Title</h3>
+
+            <div class="mb-3">
+                @foreach (var pc in _petition.PetitionCategories)
+                {
+                    <span class="badge bg-secondary me-1">@pc.Category?.Name</span>
+                }
+            </div>
+
+            <div class="row text-muted small mb-4">
+                <div class="col-md-4"><strong>Автор:</strong> @_petition.User?.FullName</div>
+                <div class="col-md-4"><strong>Дата створення:</strong> @_petition.CreatedAt.ToString("dd.MM.yyyy HH:mm")</div>
+                <div class="col-md-4"><strong>Завершення збору:</strong> @_petition.EndDate.ToString("dd.MM.yyyy HH:mm")</div>
+            </div>
+
+            <div class="p-3 bg-light rounded mb-4" style="white-space: pre-line;">
+                @_petition.Content
+            </div>
+
+            <div class="mb-4">
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Зібрано підписів: <strong>@_petition.VotesCount</strong> із @required</span>
+                    <strong>@percent%</strong>
+                </div>
+                <div class="progress" style="height: 14px;">
+                    <div class="progress-bar bg-success" style="width: @percent.ToString(System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(_voteMessage))
+            {
+                <div class="alert @(_voteSuccess ? "alert-success" : "alert-danger") py-2">
+                    @_voteMessage
+                </div>
+            }
+
+            @if (!Auth.IsAuthenticated)
+            {
+                <div class="alert alert-info mb-0">
+                    Щоб підписати петицію, будь ласка, <a href="/login" class="alert-link">увійдіть у систему</a> або <a href="/register" class="alert-link">зареєструйтеся</a>.
+                </div>
+            }
+            else if (_hasVoted)
+            {
+                <button class="btn btn-secondary" disabled>✓ Ви вже підписали цю петицію</button>
+            }
+            else if (_petition.EndDate < DateTime.Now)
+            {
+                <button class="btn btn-outline-secondary" disabled>Термін збору підписів завершився</button>
+            }
+            else
+            {
+                <button class="btn btn-success btn-lg px-4" @onclick="VoteAsync">
+                    Підписати петицію
+                </button>
+            }
+        </div>
+    </div>
+
+    @if (_petition.OfficialResponses.Any())
+    {
+        <h4 class="mb-3">Офіційна відповідь</h4>
+        @foreach (var resp in _petition.OfficialResponses)
+        {
+            <div class="card border-success shadow-sm mb-3">
+                <div class="card-header bg-success text-white d-flex justify-content-between">
+                    <strong>@resp.AuthorityName</strong>
+                    <span>@resp.ResponseDate.ToString("dd.MM.yyyy HH:mm")</span>
+                </div>
+                <div class="card-body">
+                    <p class="mb-2" style="white-space: pre-line;">@resp.ResponseText</p>
+                    <small class="text-muted">Опублікував: @resp.Admin?.FullName</small>
+                </div>
+            </div>
+        }
+    }
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Petition? _petition;
+    private bool _loading = true;
+    private bool _hasVoted;
+    private string? _voteMessage;
+    private bool _voteSuccess;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _loading = true;
+        _petition = await PetitionService.GetByIdAsync((ushort)Id);
+        if (_petition != null && Auth.IsAuthenticated)
+        {
+            _hasVoted = await VoteService.HasUserVotedAsync(_petition.Id, Auth.CurrentUser!.Id);
+        }
+        _loading = false;
+    }
+
+    private async Task VoteAsync()
+    {
+        if (_petition == null || !Auth.IsAuthenticated) return;
+
+        var result = await VoteService.CastVoteAsync(_petition.Id, Auth.CurrentUser!.Id);
+        _voteSuccess = result.Success;
+        _voteMessage = result.Message;
+
+        if (result.Success)
+        {
+            await LoadDataAsync();
+        }
+    }
+}

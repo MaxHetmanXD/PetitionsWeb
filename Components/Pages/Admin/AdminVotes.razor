@@ -1,0 +1,92 @@
+﻿@page "/admin/votes"
+@inject VoteService VoteService
+@inject AuthService Auth
+
+<PageTitle>Адміністрування — Голоси</PageTitle>
+
+@if (!Auth.IsAdmin)
+{
+    <div class="alert alert-danger">Доступ заборонено. Потрібні права адміністратора.</div>
+}
+else
+{
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3>Облік голосів (@_votes.Count)</h3>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="alert alert-danger py-2">@_error</div>
+    }
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Петиція</th>
+                    <th>Громадянин</th>
+                    <th>Email</th>
+                    <th>Дата та час голосування</th>
+                    <th style="width: 110px;">Видалити</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (_votes.Count == 0)
+                {
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-3">Голосів ще немає.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var v in _votes)
+                    {
+                        <tr>
+                            <td><strong>@v.Id</strong></td>
+                            <td>
+                                <a href="/petitions/@v.PetitionId">№@v.PetitionId — @v.Petition?.Title</a>
+                            </td>
+                            <td>@v.User?.FullName</td>
+                            <td>@v.User?.Email</td>
+                            <td>@v.VoteDate.ToString("dd.MM.yyyy HH:mm:ss")</td>
+                            <td>
+                                <button class="btn btn-danger btn-sm w-100" @onclick="() => DeleteAsync(v.Id)">Видалити</button>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<Vote> _votes = new();
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Auth.IsAdmin)
+            await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _votes = await VoteService.GetAllAsync();
+    }
+
+    private async Task DeleteAsync(uint id)
+    {
+        _error = null;
+        try
+        {
+            await VoteService.DeleteAsync(id);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Помилка видалення: {ex.InnerException?.Message ?? ex.Message}";
+        }
+    }
+}

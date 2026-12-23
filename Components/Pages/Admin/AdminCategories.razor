@@ -1,0 +1,183 @@
+﻿@page "/admin/categories"
+@inject CategoryService CategoryService
+@inject AuthService Auth
+
+<PageTitle>Адміністрування — Категорії</PageTitle>
+
+@if (!Auth.IsAdmin)
+{
+    <div class="alert alert-danger">Доступ заборонено. Потрібні права адміністратора.</div>
+}
+else
+{
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3>Категорії петицій</h3>
+        @if (!_showForm)
+        {
+            <button class="btn btn-success" @onclick="StartCreate">+ Створити категорію</button>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="alert alert-danger py-2">@_error</div>
+    }
+
+    @if (_showForm)
+    {
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-light fw-bold">
+                @(_isEdit ? $"Редагування категорії №{_formModel.Id}" : "Створити категорію")
+            </div>
+            <div class="card-body">
+                <EditForm Model="_formModel" OnValidSubmit="SaveAsync">
+                    <DataAnnotationsValidator />
+
+                    <div class="mb-3">
+                        <label class="form-label">Назва категорії</label>
+                        <InputText @bind-Value="_formModel.Name" class="form-control" placeholder="Назва..." />
+                        <ValidationMessage For="() => _formModel.Name" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Батьківська категорія (необов'язково)</label>
+                        <select class="form-select" @bind="_parentIdString">
+                            <option value="">— Немає (коренева категорія) —</option>
+                            @foreach (var c in _categories.Where(x => !_isEdit || x.Id != _formModel.Id))
+                            {
+                                <option value="@c.Id">@c.Name</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Опис</label>
+                        <InputTextArea @bind-Value="_formModel.Description" class="form-control" rows="2" placeholder="Короткий опис категорії..." />
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary px-4">Зберегти</button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm">Скасувати</button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    }
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Назва</th>
+                    <th>Батьківська категорія</th>
+                    <th>Опис</th>
+                    <th style="width: 120px;">Редагувати</th>
+                    <th style="width: 110px;">Видалити</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var c in _categories)
+                {
+                    <tr>
+                        <td><strong>@c.Id</strong></td>
+                        <td>@c.Name</td>
+                        <td>@(c.ParentCategory?.Name ?? "—")</td>
+                        <td>@c.Description</td>
+                        <td>
+                            <button class="btn btn-warning btn-sm w-100" @onclick="() => StartEdit(c)">Редагувати</button>
+                        </td>
+                        <td>
+                            <button class="btn btn-danger btn-sm w-100" @onclick="() => DeleteAsync(c.Id)">Видалити</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<Category> _categories = new();
+    private Category _formModel = new();
+    private string _parentIdString = string.Empty;
+    private bool _showForm;
+    private bool _isEdit;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Auth.IsAdmin)
+            await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _categories = await CategoryService.GetAllAsync();
+    }
+
+    private void StartCreate()
+    {
+        _error = null;
+        _formModel = new Category();
+        _parentIdString = string.Empty;
+        _isEdit = false;
+        _showForm = true;
+    }
+
+    private void StartEdit(Category category)
+    {
+        _error = null;
+        _formModel = new Category
+        {
+            Id = category.Id,
+            Name = category.Name,
+            Description = category.Description,
+            ParentCategoryId = category.ParentCategoryId
+        };
+        _parentIdString = category.ParentCategoryId?.ToString() ?? string.Empty;
+        _isEdit = true;
+        _showForm = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        _formModel.ParentCategoryId = byte.TryParse(_parentIdString, out var pid) ? pid : null;
+
+        try
+        {
+            if (_isEdit)
+                await CategoryService.UpdateAsync(_formModel);
+            else
+                await CategoryService.CreateAsync(_formModel);
+
+            _showForm = false;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Помилка збереження: {ex.InnerException?.Message ?? ex.Message}";
+        }
+    }
+
+    private async Task DeleteAsync(byte id)
+    {
+        _error = null;
+        try
+        {
+            await CategoryService.DeleteAsync(id);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Помилка видалення: {ex.InnerException?.Message ?? ex.Message}";
+        }
+    }
+
+    private void CancelForm()
+    {
+        _showForm = false;
+        _error = null;
+    }
+}

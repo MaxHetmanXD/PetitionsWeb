@@ -1,0 +1,177 @@
+﻿@page "/admin/settings"
+@inject SettingService SettingService
+@inject AuthService Auth
+
+<PageTitle>Адміністрування — Системні налаштування</PageTitle>
+
+@if (!Auth.IsAdmin)
+{
+    <div class="alert alert-danger">Доступ заборонено. Потрібні права адміністратора.</div>
+}
+else
+{
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3>Системні налаштування</h3>
+        @if (!_showForm)
+        {
+            <button class="btn btn-success" @onclick="StartCreate">+ Додати налаштування</button>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="alert alert-danger py-2">@_error</div>
+    }
+
+    @if (_showForm)
+    {
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-light fw-bold">
+                @(_isEdit ? $"Редагування налаштування №{_formModel.Id}" : "Нове системне налаштування")
+            </div>
+            <div class="card-body">
+                <EditForm Model="_formModel" OnValidSubmit="SaveAsync">
+                    <DataAnnotationsValidator />
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Необхідна кількість голосів</label>
+                            <input type="number" class="form-control" min="1" max="1000000" @bind="_formModel.RequiredVotes" required />
+                            <ValidationMessage For="() => _formModel.RequiredVotes" />
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Тривалість збору підписів (днів)</label>
+                            <input type="number" class="form-control" min="1" max="365" @bind="_formModel.DurationDays" required />
+                            <ValidationMessage For="() => _formModel.DurationDays" />
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary px-4">Зберегти</button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm">Скасувати</button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    }
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Необхідно голосів</th>
+                    <th>Тривалість (днів)</th>
+                    <th>Адміністратор</th>
+                    <th>Дата оновлення</th>
+                    <th style="width: 120px;">Редагувати</th>
+                    <th style="width: 110px;">Видалити</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var s in _settings)
+                {
+                    <tr>
+                        <td><strong>@s.Id</strong></td>
+                        <td>@s.RequiredVotes</td>
+                        <td>@s.DurationDays</td>
+                        <td>@s.Admin?.FullName</td>
+                        <td>@s.UpdatedAt.ToString("dd.MM.yyyy HH:mm")</td>
+                        <td>
+                            <button class="btn btn-warning btn-sm w-100" @onclick="() => StartEdit(s)">Редагувати</button>
+                        </td>
+                        <td>
+                            <button class="btn btn-danger btn-sm w-100" @onclick="() => DeleteAsync(s.Id)">Видалити</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<SystemSetting> _settings = new();
+    private SystemSetting _formModel = new();
+    private bool _showForm;
+    private bool _isEdit;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Auth.IsAdmin)
+            await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _settings = await SettingService.GetAllAsync();
+    }
+
+    private void StartCreate()
+    {
+        _error = null;
+        _formModel = new SystemSetting
+        {
+            AdminId = Auth.CurrentUser?.Id ?? 1,
+            RequiredVotes = 1000,
+            DurationDays = 90
+        };
+        _isEdit = false;
+        _showForm = true;
+    }
+
+    private void StartEdit(SystemSetting setting)
+    {
+        _error = null;
+        _formModel = new SystemSetting
+        {
+            Id = setting.Id,
+            AdminId = Auth.CurrentUser?.Id ?? setting.AdminId,
+            RequiredVotes = setting.RequiredVotes,
+            DurationDays = setting.DurationDays,
+            UpdatedAt = setting.UpdatedAt
+        };
+        _isEdit = true;
+        _showForm = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        try
+        {
+            if (_isEdit)
+                await SettingService.UpdateAsync(_formModel);
+            else
+                await SettingService.CreateAsync(_formModel);
+
+            _showForm = false;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Помилка збереження: {ex.InnerException?.Message ?? ex.Message}";
+        }
+    }
+
+    private async Task DeleteAsync(byte id)
+    {
+        _error = null;
+        try
+        {
+            await SettingService.DeleteAsync(id);
+            await LoadAsync();
+        }
+        catch
+        {
+            _error = "Неможливо видалити налаштування, оскільки воно використовується в наявних петиціях.";
+        }
+    }
+
+    private void CancelForm()
+    {
+        _showForm = false;
+        _error = null;
+    }
+}

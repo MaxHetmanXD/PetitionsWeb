@@ -1,7 +1,100 @@
 ﻿@page "/"
+@inject PetitionService PetitionService
+@inject UserService UserService
+@inject AuthService Auth
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Панель управління — Е-Петиції</PageTitle>
 
-<h1>Hello, world!</h1>
+<h3 class="mb-4">Панель управління</h3>
 
-Welcome to your new app.
+@if (_error != null)
+{
+    <div class="alert alert-danger">
+        <strong>Помилка підключення до БД:</strong> @_error
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card border-primary shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Усього петицій</h6>
+                    <h2 class="text-primary fw-bold">@_totalPetitions</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-success shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Активний збір підписів</h6>
+                    <h2 class="text-success fw-bold">@_activePetitions</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-info shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Зареєстрованих користувачів</h6>
+                    <h2 class="text-info fw-bold">@_totalUsers</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header bg-light fw-bold">Швидкий доступ</div>
+        <div class="card-body d-flex flex-wrap gap-3">
+            <a href="/petitions" class="btn btn-outline-primary btn-lg">
+                Каталог петицій
+            </a>
+
+            @if (Auth.IsAuthenticated)
+            {
+                <a href="/petitions/create" class="btn btn-outline-success btn-lg">
+                    Подати нову петицію
+                </a>
+                <a href="/my-petitions" class="btn btn-outline-secondary btn-lg">
+                    Мої петиції та голоси
+                </a>
+            }
+            else
+            {
+                <a href="/login" class="btn btn-primary btn-lg">
+                    Увійти для голосування
+                </a>
+            }
+
+            @if (Auth.IsAdmin)
+            {
+                <a href="/admin/petitions" class="btn btn-danger btn-lg">
+                    Адміністрування
+                </a>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private int _totalPetitions;
+    private int _activePetitions;
+    private int _totalUsers;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var petitions = await PetitionService.GetAllAsync();
+            var users = await UserService.GetAllAsync();
+
+            _totalPetitions = petitions.Count;
+            _activePetitions = petitions.Count(p => p.StatusId == 1);
+            _totalUsers = users.Count;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

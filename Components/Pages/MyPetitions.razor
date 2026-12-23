@@ -1,0 +1,108 @@
+﻿@page "/my-petitions"
+@inject PetitionService PetitionService
+@inject VoteService VoteService
+@inject AuthService Auth
+
+<PageTitle>Мої петиції та голоси</PageTitle>
+
+<h3 class="mb-4">Мої петиції та голоси</h3>
+
+@if (!Auth.IsAuthenticated)
+{
+    <div class="alert alert-warning">
+        Будь ласка, <a href="/login" class="alert-link">увійдіть у систему</a> для перегляду власної активності.
+    </div>
+}
+else
+{
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light fw-bold d-flex justify-content-between align-items-center">
+            <span>Створені мною петиції (@_myPetitions.Count)</span>
+            <a href="/petitions/create" class="btn btn-success btn-sm">+ Нова петиція</a>
+        </div>
+        <div class="card-body p-0">
+            @if (_myPetitions.Count == 0)
+            {
+                <p class="p-3 text-muted mb-0">Ви ще не створювали петицій.</p>
+            }
+            else
+            {
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Заголовок</th>
+                            <th>Статус</th>
+                            <th>Голоси</th>
+                            <th>Дата завершення</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in _myPetitions)
+                        {
+                            <tr>
+                                <td>@p.Id</td>
+                                <td>@p.Title</td>
+                                <td><span class="badge bg-primary">@p.Status?.Name</span></td>
+                                <td>@p.VotesCount / @(p.Setting?.RequiredVotes ?? 1000)</td>
+                                <td>@p.EndDate.ToString("dd.MM.yyyy")</td>
+                                <td><a href="/petitions/@p.Id" class="btn btn-outline-primary btn-sm">Відкрити</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header bg-light fw-bold">
+            Підписані мною петиції (@_myVotes.Count)
+        </div>
+        <div class="card-body p-0">
+            @if (_myVotes.Count == 0)
+            {
+                <p class="p-3 text-muted mb-0">Ви ще не голосували за жодну петицію.</p>
+            }
+            else
+            {
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>Петиція</th>
+                            <th>Статус</th>
+                            <th>Дата голосування</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var v in _myVotes)
+                        {
+                            <tr>
+                                <td>@v.Petition?.Title</td>
+                                <td><span class="badge bg-secondary">@v.Petition?.Status?.Name</span></td>
+                                <td>@v.VoteDate.ToString("dd.MM.yyyy HH:mm")</td>
+                                <td><a href="/petitions/@v.PetitionId" class="btn btn-outline-primary btn-sm">Відкрити</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private List<Petition> _myPetitions = new();
+    private List<Vote> _myVotes = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Auth.IsAuthenticated)
+        {
+            _myPetitions = await PetitionService.GetByUserAsync(Auth.CurrentUser!.Id);
+            _myVotes = await VoteService.GetByUserAsync(Auth.CurrentUser!.Id);
+        }
+    }
+}

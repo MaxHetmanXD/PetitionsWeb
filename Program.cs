@@ -1,6 +1,7 @@
 using PetitionsWeb.Components;
 using Microsoft.EntityFrameworkCore;
 using PetitionsWeb.Data;
+using PetitionsWeb.Services;
 
 namespace PetitionsWeb
 {
@@ -15,6 +16,16 @@ namespace PetitionsWeb
 
             builder.Services.AddDbContextFactory<ApplicationDbContext>(options =>
                 options.UseMySQL(connectionString));
+
+            builder.Services.AddScoped<AuthService>();
+            builder.Services.AddScoped<UserService>();
+            builder.Services.AddScoped<CategoryService>();
+            builder.Services.AddScoped<StatusService>();
+            builder.Services.AddScoped<SettingService>();
+            builder.Services.AddScoped<PetitionService>();
+            builder.Services.AddScoped<ResponseService>();
+            builder.Services.AddScoped<VoteService>();
+            builder.Services.AddScoped<LogService>();
 
             // Add services to the container.
             builder.Services.AddRazorComponents()

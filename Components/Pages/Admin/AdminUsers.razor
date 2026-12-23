@@ -1,0 +1,197 @@
+﻿@page "/admin/users"
+@inject UserService UserService
+@inject AuthService Auth
+
+<PageTitle>Адміністрування — Користувачі</PageTitle>
+
+@if (!Auth.IsAdmin)
+{
+    <div class="alert alert-danger">Доступ заборонено. Потрібні права адміністратора.</div>
+}
+else
+{
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3>Користувачі</h3>
+        @if (!_showForm)
+        {
+            <button class="btn btn-success" @onclick="StartCreate">+ Створити користувача</button>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="alert alert-danger py-2">@_error</div>
+    }
+
+    @if (_showForm)
+    {
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-light fw-bold">
+                @(_isEdit ? $"Редагування користувача №{_formModel.Id}" : "Створити користувача")
+            </div>
+            <div class="card-body">
+                <EditForm Model="_formModel" OnValidSubmit="SaveAsync">
+                    <DataAnnotationsValidator />
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Ім'я</label>
+                            <InputText @bind-Value="_formModel.Name" class="form-control" placeholder="Ім'я..." />
+                            <ValidationMessage For="() => _formModel.Name" />
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Прізвище</label>
+                            <InputText @bind-Value="_formModel.Surname" class="form-control" placeholder="Прізвище..." />
+                            <ValidationMessage For="() => _formModel.Surname" />
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-5 mb-3">
+                            <label class="form-label">Email</label>
+                            <InputText @bind-Value="_formModel.Email" class="form-control" placeholder="email@gmail.com" />
+                            <ValidationMessage For="() => _formModel.Email" />
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Телефон</label>
+                            <InputText @bind-Value="_formModel.PhoneNumber" class="form-control" placeholder="+380..." />
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Роль</label>
+                            <select class="form-select" @bind="_formModel.Role">
+                                <option value="User">User (Громадянин)</option>
+                                <option value="Admin">Admin (Адміністратор)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary px-4">Зберегти</button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm">Скасувати</button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    }
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>ПІБ</th>
+                    <th>Email</th>
+                    <th>Телефон</th>
+                    <th>Роль</th>
+                    <th>Дата реєстрації</th>
+                    <th style="width: 120px;">Редагувати</th>
+                    <th style="width: 110px;">Видалити</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var u in _users)
+                {
+                    <tr>
+                        <td><strong>@u.Id</strong></td>
+                        <td>@u.FullName</td>
+                        <td>@u.Email</td>
+                        <td>@u.PhoneNumber</td>
+                        <td>
+                            <span class="badge @(u.Role == "Admin" ? "bg-danger" : "bg-primary")">@u.Role</span>
+                        </td>
+                        <td>@u.RegistrationDate.ToString("dd.MM.yyyy")</td>
+                        <td>
+                            <button class="btn btn-warning btn-sm w-100" @onclick="() => StartEdit(u)">Редагувати</button>
+                        </td>
+                        <td>
+                            <button class="btn btn-danger btn-sm w-100" @onclick="() => DeleteAsync(u.Id)">Видалити</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<User> _users = new();
+    private User _formModel = new();
+    private bool _showForm;
+    private bool _isEdit;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Auth.IsAdmin)
+            await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _users = await UserService.GetAllAsync();
+    }
+
+    private void StartCreate()
+    {
+        _error = null;
+        _formModel = new User { Role = "User" };
+        _isEdit = false;
+        _showForm = true;
+    }
+
+    private void StartEdit(User user)
+    {
+        _error = null;
+        _formModel = new User
+        {
+            Id = user.Id,
+            Name = user.Name,
+            Surname = user.Surname,
+            Email = user.Email,
+            PhoneNumber = user.PhoneNumber,
+            Role = user.Role,
+            RegistrationDate = user.RegistrationDate
+        };
+        _isEdit = true;
+        _showForm = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        try
+        {
+            if (_isEdit)
+                await UserService.UpdateAsync(_formModel);
+            else
+                await UserService.CreateAsync(_formModel);
+
+            _showForm = false;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Помилка збереження: {ex.InnerException?.Message ?? ex.Message}";
+        }
+    }
+
+    private async Task DeleteAsync(uint id)
+    {
+        _error = null;
+        try
+        {
+            await UserService.DeleteAsync(id);
+            await LoadAsync();
+        }
+        catch
+        {
+            _error = "Неможливо видалити користувача, оскільки з ним пов'язані петиції, відповіді або налаштування.";
+        }
+    }
+
+    private void CancelForm()
+    {
+        _showForm = false;
+        _error = null;
+    }
+}

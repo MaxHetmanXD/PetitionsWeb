@@ -1,0 +1,152 @@
+﻿@page "/petitions"
+@inject PetitionService PetitionService
+@inject CategoryService CategoryService
+@inject StatusService StatusService
+@inject AuthService Auth
+
+<PageTitle>Каталог петицій</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3>Каталог електронних петицій</h3>
+    @if (Auth.IsAuthenticated)
+    {
+        <a href="/petitions/create" class="btn btn-success">+ Подати петицію</a>
+    }
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small text-muted">Пошук за назвою або текстом</label>
+                <input type="text" class="form-control" @bind="_search" @bind:event="oninput" placeholder="Введіть ключові слова..." />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small text-muted">Категорія</label>
+                <select class="form-select" @bind="_selectedCategoryId">
+                    <option value="0">Усі категорії</option>
+                    @foreach (var cat in _categories)
+                    {
+                        <option value="@cat.Id">@cat.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small text-muted">Статус</label>
+                <select class="form-select" @bind="_selectedStatusId">
+                    <option value="0">Усі статуси</option>
+                    @foreach (var st in _statuses)
+                    {
+                        <option value="@st.Id">@st.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button class="btn btn-primary w-100" @onclick="LoadPetitionsAsync">Знайти</button>
+                <button class="btn btn-outline-secondary" @onclick="ResetFiltersAsync" title="Скинути">✕</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (_loading)
+{
+    <p class="text-muted">Завантаження петицій...</p>
+}
+else if (_petitions.Count == 0)
+{
+    <div class="alert alert-info">За вашим запитом петицій не знайдено.</div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var p in _petitions)
+        {
+            var required = p.Setting?.RequiredVotes ?? 1000;
+            var percent = required > 0 ? Math.Min(100, Math.Round((double)p.VotesCount / required * 100, 1)) : 0;
+
+            <div class="col-md-6">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <span class="badge @GetStatusBadge(p.StatusId)">@p.Status?.Name</span>
+                            <small class="text-muted">№@p.Id • @p.CreatedAt.ToString("dd.MM.yyyy")</small>
+                        </div>
+
+                        <h5 class="card-title">@p.Title</h5>
+
+                        <div class="mb-2">
+                            @foreach (var pc in p.PetitionCategories)
+                            {
+                                <span class="badge bg-light text-dark border me-1">@pc.Category?.Name</span>
+                            }
+                        </div>
+
+                        <p class="card-text text-muted small flex-grow-1">
+                            @(p.Content.Length > 140 ? p.Content[..140] + "..." : p.Content)
+                        </p>
+
+                        <div class="mt-2">
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span>Підписів: <strong>@p.VotesCount</strong> з @required</span>
+                                <span>@percent%</span>
+                            </div>
+                            <div class="progress mb-3" style="height: 8px;">
+                                <div class="progress-bar bg-success" style="width: @percent.ToString(System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center">
+                                <small class="text-muted">Збір до: @p.EndDate.ToString("dd.MM.yyyy")</small>
+                                <a href="/petitions/@p.Id" class="btn btn-outline-primary btn-sm">Детальніше</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<Petition> _petitions = new();
+    private List<Category> _categories = new();
+    private List<PetitionStatus> _statuses = new();
+
+    private string _search = string.Empty;
+    private byte _selectedCategoryId = 0;
+    private byte _selectedStatusId = 0;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _categories = await CategoryService.GetAllAsync();
+        _statuses = await StatusService.GetAllAsync();
+        await LoadPetitionsAsync();
+    }
+
+    private async Task LoadPetitionsAsync()
+    {
+        _loading = true;
+        _petitions = await PetitionService.GetAllAsync(
+            statusId: _selectedStatusId == 0 ? null : _selectedStatusId,
+            categoryId: _selectedCategoryId == 0 ? null : _selectedCategoryId,
+            search: _search);
+        _loading = false;
+    }
+
+    private async Task ResetFiltersAsync()
+    {
+        _search = string.Empty;
+        _selectedCategoryId = 0;
+        _selectedStatusId = 0;
+        await LoadPetitionsAsync();
+    }
+
+    private string GetStatusBadge(byte statusId) => statusId switch
+    {
+        1 => "bg-primary",
+        2 => "bg-warning text-dark",
+        3 => "bg-success",
+        _ => "bg-secondary"
+    };
+}

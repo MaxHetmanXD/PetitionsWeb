@@ -1,4 +1,7 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject AuthService Auth
+@inject NavigationManager Nav
 
 <div class="page">
     <div class="sidebar">
@@ -6,18 +9,56 @@
     </div>
 
     <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+        <div class="top-row px-4 d-flex justify-content-between align-items-center">
+            <span class="fw-semibold text-secondary">Система електронних громадських петицій</span>
+
+            <div class="d-flex align-items-center gap-3">
+                @if (Auth.IsAuthenticated)
+                {
+                    <span class="text-dark small">
+                        <strong>@Auth.CurrentUser!.FullName</strong>
+                        <span class="badge @(Auth.IsAdmin ? "bg-danger" : "bg-primary") ms-1">
+                            @(Auth.IsAdmin ? "Адміністратор" : "Громадянин")
+                        </span>
+                    </span>
+                    <button class="btn btn-outline-secondary btn-sm" @onclick="Logout">Вийти</button>
+                }
+                else
+                {
+                    <a href="/login" class="btn btn-primary btn-sm">Увійти</a>
+                    <a href="/register" class="btn btn-outline-primary btn-sm">Реєстрація</a>
+                }
+            </div>
         </div>
 
-        <article class="content px-4">
+        <article class="content px-4 py-3">
             @Body
         </article>
     </main>
 </div>
 
 <div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
-    <a href="." class="reload">Reload</a>
+    Виникла непередбачена помилка.
+    <a href="." class="reload">Перезавантажити</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Auth.OnAuthStateChanged += HandleAuthChanged;
+    }
+
+    private void HandleAuthChanged() => InvokeAsync(StateHasChanged);
+
+    private void Logout()
+    {
+        Auth.Logout();
+        Nav.NavigateTo("/");
+    }
+
+    public void Dispose()
+    {
+        Auth.OnAuthStateChanged -= HandleAuthChanged;
+    }
+}

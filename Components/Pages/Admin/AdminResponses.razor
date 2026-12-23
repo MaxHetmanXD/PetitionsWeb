@@ -1,0 +1,205 @@
+﻿@page "/admin/responses"
+@inject ResponseService ResponseService
+@inject PetitionService PetitionService
+@inject AuthService Auth
+
+<PageTitle>Адміністрування — Офіційні відповіді</PageTitle>
+
+@if (!Auth.IsAdmin)
+{
+    <div class="alert alert-danger">Доступ заборонено. Потрібні права адміністратора.</div>
+}
+else
+{
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3>Офіційні відповіді на петиції</h3>
+        @if (!_showForm)
+        {
+            <button class="btn btn-success" @onclick="StartCreate">+ Опублікувати відповідь</button>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="alert alert-danger py-2">@_error</div>
+    }
+
+    @if (_showForm)
+    {
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-light fw-bold">
+                @(_isEdit ? $"Редагування відповіді №{_formModel.Id}" : "Опублікувати офіційну відповідь")
+            </div>
+            <div class="card-body">
+                <EditForm Model="_formModel" OnValidSubmit="SaveAsync">
+                    <DataAnnotationsValidator />
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Петиція</label>
+                            <select class="form-select" @bind="_formModel.PetitionId">
+                                @foreach (var p in _petitions)
+                                {
+                                    <option value="@p.Id">№@p.Id — @p.Title</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Орган влади</label>
+                            <InputText @bind-Value="_formModel.AuthorityName" class="form-control" placeholder="Наприклад: Харківська міська рада" />
+                            <ValidationMessage For="() => _formModel.AuthorityName" />
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Текст офіційної відповіді</label>
+                        <InputTextArea @bind-Value="_formModel.ResponseText" class="form-control" rows="5" placeholder="Введіть текст рішення або відповіді..." />
+                        <ValidationMessage For="() => _formModel.ResponseText" />
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary px-4">Зберегти</button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm">Скасувати</button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    }
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Петиція</th>
+                    <th>Орган влади</th>
+                    <th>Текст відповіді</th>
+                    <th>Адміністратор</th>
+                    <th>Дата</th>
+                    <th style="width: 120px;">Редагувати</th>
+                    <th style="width: 110px;">Видалити</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (_responses.Count == 0)
+                {
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-3">Офіційних відповідей поки немає.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var r in _responses)
+                    {
+                        <tr>
+                            <td><strong>@r.Id</strong></td>
+                            <td>
+                                <a href="/petitions/@r.PetitionId">№@r.PetitionId — @r.Petition?.Title</a>
+                            </td>
+                            <td>@r.AuthorityName</td>
+                            <td>@(r.ResponseText.Length > 100 ? r.ResponseText[..100] + "..." : r.ResponseText)</td>
+                            <td>@r.Admin?.FullName</td>
+                            <td>@r.ResponseDate.ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>
+                                <button class="btn btn-warning btn-sm w-100" @onclick="() => StartEdit(r)">Редагувати</button>
+                            </td>
+                            <td>
+                                <button class="btn btn-danger btn-sm w-100" @onclick="() => DeleteAsync(r.Id)">Видалити</button>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<OfficialResponse> _responses = new();
+    private List<Petition> _petitions = new();
+    private OfficialResponse _formModel = new();
+    private bool _showForm;
+    private bool _isEdit;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Auth.IsAdmin)
+        {
+            _petitions = await PetitionService.GetAllAsync();
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _responses = await ResponseService.GetAllAsync();
+    }
+
+    private void StartCreate()
+    {
+        _error = null;
+        _formModel = new OfficialResponse
+        {
+            PetitionId = _petitions.FirstOrDefault()?.Id ?? 1,
+            AdminId = Auth.CurrentUser?.Id ?? 1
+        };
+        _isEdit = false;
+        _showForm = true;
+    }
+
+    private void StartEdit(OfficialResponse response)
+    {
+        _error = null;
+        _formModel = new OfficialResponse
+        {
+            Id = response.Id,
+            PetitionId = response.PetitionId,
+            AdminId = response.AdminId,
+            AuthorityName = response.AuthorityName,
+            ResponseText = response.ResponseText,
+            ResponseDate = response.ResponseDate
+        };
+        _isEdit = true;
+        _showForm = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        try
+        {
+            if (_isEdit)
+                await ResponseService.UpdateAsync(_formModel);
+            else
+                await ResponseService.CreateAsync(_formModel);
+
+            _showForm = false;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Помилка збереження: {ex.InnerException?.Message ?? ex.Message}";
+        }
+    }
+
+    private async Task DeleteAsync(ushort id)
+    {
+        _error = null;
+        try
+        {
+            await ResponseService.DeleteAsync(id);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Помилка видалення: {ex.InnerException?.Message ?? ex.Message}";
+        }
+    }
+
+    private void CancelForm()
+    {
+        _showForm = false;
+        _error = null;
+    }
+}

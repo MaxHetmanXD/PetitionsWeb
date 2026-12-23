@@ -1,0 +1,91 @@
+﻿@page "/admin/logs"
+@inject LogService LogService
+@inject StatusService StatusService
+@inject UserService UserService
+@inject AuthService Auth
+
+<PageTitle>Адміністрування — Журнал змін</PageTitle>
+
+@if (!Auth.IsAdmin)
+{
+    <div class="alert alert-danger">Доступ заборонено. Потрібні права адміністратора.</div>
+}
+else
+{
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3>Журнал змін петицій (Petition_log)</h3>
+        <button class="btn btn-outline-primary btn-sm" @onclick="LoadAsync">Оновити</button>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>ID запису</th>
+                    <th>Петиція</th>
+                    <th>Статус на момент зміни</th>
+                    <th>Кількість голосів</th>
+                    <th>Хто змінив</th>
+                    <th>Дата та час зміни</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (_logs.Count == 0)
+                {
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-3">Журнал змін порожній.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var log in _logs)
+                    {
+                        <tr>
+                            <td><strong>@log.PetitionLogId</strong></td>
+                            <td>
+                                <a href="/petitions/@log.PetitionId">№@log.PetitionId — @log.Petition?.Title</a>
+                            </td>
+                            <td>
+                                <span class="badge bg-secondary">
+                                    @(_statusNames.TryGetValue(log.StatusId, out var stName) ? stName : $"ID {log.StatusId}")
+                                </span>
+                            </td>
+                            <td>@log.VotesCount</td>
+                            <td>
+                                @(log.ModifierId.HasValue && _userNames.TryGetValue(log.ModifierId.Value, out var uName)
+                                    ? uName
+                                    : (log.ModifierId?.ToString() ?? "Система"))
+                            </td>
+                            <td>@log.ModifiedTime.ToString("dd.MM.yyyy HH:mm:ss")</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<PetitionLog> _logs = new();
+    private Dictionary<byte, string> _statusNames = new();
+    private Dictionary<uint, string> _userNames = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Auth.IsAdmin)
+        {
+            var statuses = await StatusService.GetAllAsync();
+            _statusNames = statuses.ToDictionary(s => s.Id, s => s.Name);
+
+            var users = await UserService.GetAllAsync();
+            _userNames = users.ToDictionary(u => u.Id, u => u.FullName);
+
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _logs = await LogService.GetAllAsync();
+    }
+}
